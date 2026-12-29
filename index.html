@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MSDS label maker</title>
+<meta name="description" content="Read a product MSDS PDF, fill the customer's bilingual English and Hindi MSDS format, and download a print-ready PDF with any number of carton labels.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b5c7a'/%3E%3Cpath d='M8 9h16v14H8z' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M8 14h16M16 14v9' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* layout idea: form column on the left, sticky label preview and print actions on the right */
+:root{
+  --bg:#eef0ee; --panel:#ffffff; --ink:#18202a; --muted:#5a6672; --line:#d4d9dc;
+  --accent:#0b5c7a; --accent-ink:#ffffff; --hazard:#b4420c; --ok:#1f7a3f;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-hi:"Noto Sans Devanagari","Nirmala UI","Kohinoor Devanagari",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12171c; --panel:#1b232b; --ink:#e7ecef; --muted:#9aa7b1; --line:#2f3b46;
+  --accent:#5fb4d4; --accent-ink:#0b1217; --hazard:#f08a52; --ok:#5fc788; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#12171c; --panel:#1b232b; --ink:#e7ecef; --muted:#9aa7b1; --line:#2f3b46;
+  --accent:#5fb4d4; --accent-ink:#0b1217; --hazard:#f08a52; --ok:#5fc788; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--font-body)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:18px 20px 6px;max-width:1280px;margin:0 auto}
+h1{font-size:22px;margin:0 0 2px;font-weight:600;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted);max-width:70ch}
+.app{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;max-width:1280px;margin:0 auto;padding:12px 16px 40px}
+@media (min-width:960px){.app{grid-template-columns:minmax(0,520px) minmax(0,1fr);align-items:start}}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px;font-weight:600}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;border:2px dashed var(--line);border-radius:8px;padding:18px 12px;cursor:pointer;background:transparent;color:var(--ink);width:100%;font:inherit}
+.drop:hover,.drop.over,.drop:focus-visible{border-color:var(--accent);outline:none;background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.drop b{font-weight:600}.drop small{color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.fld{display:flex;flex-direction:column;gap:3px;flex:1 1 110px;min-width:0}
+.fld label,.lab{font-size:12px;color:var(--muted);font-weight:500}
+input[type=text],input[type=number],select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+textarea{resize:vertical;min-height:38px;line-height:1.35}
+textarea.hi{font-family:var(--font-hi);line-height:1.5}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button{font:inherit;cursor:pointer}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:7px 12px;font-weight:500}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);padding:11px 16px;font-size:16px;font-weight:600}
+.btn.primary:disabled,.btn:disabled{opacity:.55;cursor:default}
+.btn.small{padding:5px 9px;font-size:13px}
+.status{min-height:20px;font-size:13px;color:var(--muted)}
+.status.ok{color:var(--ok)}.status.warn{color:var(--hazard)}
+.item{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.item:first-of-type{border-top:0;padding-top:0}
+.item .names{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.item .names b{font-weight:600}
+.item .names span{font-family:var(--font-hi);color:var(--muted);font-size:13px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:520px){.pair{grid-template-columns:1fr}}
+.sticky{position:sticky;top:12px}
+.stage{background:#c9ced1;border-radius:8px;padding:14px;display:flex;justify-content:center;align-items:flex-start;max-height:calc(100vh - 210px);min-height:260px;overflow:auto}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .stage{background:#0c1014}}
+:root[data-theme="dark"] .stage{background:#0c1014}
+#stack{display:flex;flex-direction:column;gap:16px;width:100%;max-width:100%}
+#stack figure{margin:0}
+#stack figcaption{font-size:12px;color:#2b333a;margin:0 0 4px;font-weight:500}
+#stack img{display:block;width:100%;height:auto;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25)}
+#prev[hidden]{display:none}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.hint{font-size:13px;color:var(--muted);margin:8px 0 0}
+details summary{cursor:pointer;font-weight:500}
+.lib{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.lib select{flex:1 1 180px;width:auto}
+.stampbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.stampbox img{max-height:40px;max-width:90px;border:1px solid var(--line);background:#fff}
+</style>
+
+<header>
+  <h1>MSDS label maker</h1>
+  <p>Upload the product MSDS, check the customer's English and Hindi format, and download a PDF with as many labels as you need for the carton label printer.</p>
+</header>
+
+<main class="app">
+  <div class="col">
+    <section class="card" aria-labelledby="h-up">
+      <h2 id="h-up">1. Product MSDS</h2>
+      <button type="button" class="drop" id="drop">
+        <b>Choose MSDS PDF</b>
+        <small>or drop it here. Name, composition and colour are read from it.</small>
+      </button>
+      <input type="file" id="pdfin" accept="application/pdf,.pdf" hidden>
+      <div class="status" id="upstat" role="status" aria-live="polite"></div>
+      <details style="margin-top:6px">
+        <summary>PDF not reading? Paste the MSDS text</summary>
+        <textarea id="pasted" rows="4" placeholder="Paste text of Section 1 and Section 2 here" style="margin-top:8px"></textarea>
+        <div style="margin-top:6px"><button type="button" class="btn small" id="pastego">Fill from pasted text</button></div>
+      </details>
+      <div class="lib" style="margin-top:12px">
+        <select id="lib" aria-label="Saved products"></select>
+        <button type="button" class="btn small" id="libsave">Save this product</button>
+        <button type="button" class="btn small" id="libdel">Delete</button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="h-set">
+      <h2 id="h-set">2. Label size and quantity</h2>
+      <div class="row">
+        <div class="fld" style="flex-basis:200px"><label for="preset">Label size</label>
+          <select id="preset"></select></div>
+        <div class="fld"><label for="wmm">Width (mm)</label><input type="number" id="wmm" min="30" max="400" step="0.1" value="381"></div>
+        <div class="fld"><label for="hmm">Height (mm)</label><input type="number" id="hmm" min="30" max="500" step="0.1" value="266.7"></div>
+        <div class="fld" style="flex:0 0 auto;justify-content:flex-end"><button type="button" class="btn" id="swap" title="Swap width and height">Rotate</button></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div class="fld"><label for="qty">Number of labels</label><input type="number" id="qty" min="1" max="5000" step="1" value="10"></div>
+        <div class="fld"><label for="dpi">Print quality</label>
+          <select id="dpi"><option value="203">203 dpi (standard thermal)</option><option value="300" selected>300 dpi</option><option value="400">400 dpi</option></select></div>
+        <div class="fld"><label for="mar">Edge margin (mm)</label><input type="number" id="mar" min="0" max="15" step="0.5" value="2"></div>
+      </div>
+      <div class="stampbox" style="margin-top:12px">
+        <button type="button" class="btn small" id="stampbtn">Add stamp or signature image</button>
+        <input type="file" id="stampin" accept="image/png,image/jpeg" hidden>
+        <img id="stampimg" alt="Stamp preview" hidden>
+        <button type="button" class="btn small" id="stampclr" hidden>Remove</button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="h-f">
+      <h2 id="h-f">3. Label content</h2>
+      <div id="fields"></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <div class="sticky">
+      <section class="card" aria-labelledby="h-pv">
+        <h2 id="h-pv">Preview</h2>
+        <div class="stage"><canvas id="prev" hidden></canvas><div id="stack" aria-label="Label preview"></div></div>
+        <div class="status" id="fitstat" role="status" aria-live="polite" style="margin-top:8px"></div>
+        <div class="actions">
+          <button type="button" class="btn primary" id="mkpdf">Download PDF (10 labels)</button>
+          <button type="button" class="btn" id="mkpng">Download one label as PNG</button>
+        </div>
+        <div class="status" id="dlstat" role="status" aria-live="polite"></div>
+        <p class="hint">Open the PDF and print it to the label printer at 100% scale (Actual size), with the paper size set to the same label size. Check the Hindi text and safety wording once before printing; the chemical engineer should sign off.</p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const FIELDS=[
+ {k:'name',en:'Name of Chemical',hi:'रसायन का नाम'},
+ {k:'common',en:'Common Name',hi:'सामान्य नाम'},
+ {k:'formula',en:'Chemical Formula',hi:'रासायनिक सूत्र'},
+ {k:'nature',en:'Nature',hi:'प्रकृति'},
+ {k:'colour',en:'Colour',hi:'रंग'},
+ {k:'chemNat',en:'Chemical Nature',hi:'रासायनिक प्रकृति'},
+ {k:'effect',en:'Chemical Effect',hi:'रासायनिक प्रभाव'},
+ {k:'disease',en:'Occupational Disease',hi:'संबंधित बीमारी'},
+ {k:'prec',en:'Safety Precaution',hi:'सुरक्षा सावधानी'},
+ {k:'instr',en:'Instruction',hi:'निर्देश'},
+ {k:'cure',en:'Curing Instruction',hi:'सफाई निर्देश'}
+];
+/* Standard Surface Paints powder coating wording (from the MSDS form already filled for PP BLACK TEX.(H)) */
+const EXAMPLE={
+ nameEn:'PP BLACK TEX.(H) Powder Coating',nameHi:'पीपी ब्लैक टेक्स (H) पाउडर कोटिंग',
+ commonEn:'Powder Coating',commonHi:'पाउडर कोटिंग',
+ formulaEn:'Mixture: Epoxy 60% (CAS 25068-38-6), Calcite 38%, Additive 1%, Black pigment 1%',
+ formulaHi:'मिश्रण: एपॉक्सी 60%, कैल्साइट 38%, एडिटिव 1%, काला पिगमेंट 1%',
+ natureEn:'Stable. Keep away from oxidisers, acids & alkalis',natureHi:'स्थिर। ऑक्सीकारक, अम्ल व क्षार से दूर रखें',
+ colourEn:'Black',colourHi:'काला',
+ chemNatEn:'HAZARDOUS (Irritant)',chemNatHi:'हानिकारक (जलन पैदा करने वाला)',
+ effectEn:'Skin & eye irritation, skin allergy; dust may explode; harmful to aquatic life',
+ effectHi:'त्वचा व आँख में जलन, त्वचा एलर्जी; धूल से विस्फोट संभव; जलीय जीवों के लिए हानिकारक',
+ diseaseEn:'Skin allergy; eye, nose & throat irritation',diseaseHi:'त्वचा की एलर्जी; आँख, नाक व गले में जलन',
+ precEn:'USE DUST MASK, GOGGLES, GLOVES & PROTECTIVE CLOTHING',precHi:'डस्ट मास्क, चश्मा, दस्ताने व सुरक्षात्मक कपड़े पहनें',
+ instrEn:'DO NOT BREATHE DUST. KEEP AWAY FROM HEAT & FLAME',instrHi:'धूल साँस में न लें। गर्मी व आग से दूर रखें',
+ cureEn:'WASH SKIN WITH SOAP & WATER. RINSE EYES 15 MINUTES',cureHi:'त्वचा साबुन-पानी से धोएँ। आँखें 15 मिनट तक धोएँ'
+};
+const PRESETS=[['15 × 10.5 in · 381 × 266.7 mm',381,266.7],['100 × 150 mm (4 × 6 in)',100,150],['100 × 100 mm',100,100],['75 × 100 mm',75,100],['A6 · 105 × 148 mm',105,148],['A5 · 148 × 210 mm',148,210],['A4 · 210 × 297 mm',210,297],['Custom size',0,0]];
+
+/* ---------- build form ---------- */
+(function build(){
+  const host=$('fields');
+  FIELDS.forEach(f=>{
+    const d=document.createElement('div');d.className='item';
+    d.innerHTML='<div class="names"><b></b><span></span></div><div class="pair"></div>';
+    d.querySelector('b').textContent=f.en;d.querySelector('span').textContent=f.hi;
+    const pair=d.querySelector('.pair');
+    [['en','English'],['hi','Hindi']].forEach(([lg,name])=>{
+      const w=document.createElement('div');w.className='fld';
+      const l=document.createElement('label');l.htmlFor='f-'+f.k+'-'+lg;l.textContent=f.en+' · '+name;
+      const t=document.createElement('textarea');t.id='f-'+f.k+'-'+lg;t.rows=2;if(lg==='hi')t.className='hi';
+      w.append(l,t);pair.append(w);
+    });
+    host.append(d);
+  });
+  const p=$('preset');PRESETS.forEach((x,i)=>{const o=document.createElement('option');o.value=i;o.textContent=x[0];p.append(o)});
+})();
+function setData(o){FIELDS.forEach(f=>{['en','hi'].forEach(lg=>{const key=f.k+(lg==='en'?'En':'Hi');if(o[key]!=null)$('f-'+f.k+'-'+lg).value=o[key];});});}
+function getData(){const o={};FIELDS.forEach(f=>{o[f.k+'En']=$('f-'+f.k+'-en').value.trim();o[f.k+'Hi']=$('f-'+f.k+'-hi').value.trim();});return o;}
+setData(EXAMPLE);
+
+/* ---------- label drawing ---------- */
+const FEN='"Liberation Sans",Arial,Helvetica,sans-serif';
+const FHI='"Noto Sans Devanagari","Nirmala UI","Kohinoor Devanagari","Mangal",sans-serif';
+let stampImg=null,stampURL='';
+function cfg(){
+  const num=(id,d,lo,hi)=>{const v=parseFloat($(id).value);return isFinite(v)?Math.min(hi,Math.max(lo,v)):d};
+  return{W:num('wmm',100,30,400),H:num('hmm',150,30,500),mar:num('mar',2,0,15),qty:Math.round(num('qty',10,1,5000)),dpi:parseInt($('dpi').value,10)||300};
+}
+function wrap(ctx,text,maxW){
+  const out=[];
+  for(const para of String(text||'').split('\n')){
+    const words=para.split(/\s+/).filter(Boolean);let line='';
+    for(const w of words){
+      const t=line?line+' '+w:w;
+      if(ctx.measureText(t).width<=maxW){line=t;continue}
+      if(line)out.push(line);
+      if(ctx.measureText(w).width>maxW){let cur='';for(const ch of w){if(cur&&ctx.measureText(cur+ch).width>maxW){out.push(cur);cur=ch}else cur+=ch}line=cur}else line=w;
+    }
+    if(line)out.push(line);
+  }
+  return out;
+}
+function block(ctx,text,font,lh,maxW){ctx.font=font;const lines=text?wrap(ctx,text,maxW):[];return{lines,font,lh,h:lines.length*lh}}
+function layout(ctx,u,c,d,fs){
+  const tw=(c.W-2*c.mar)*u,th=(c.H-2*c.mar)*u,f=fs*u,pad=f*.36,lw=tw*.45,vw=tw-lw;
+  const lm=lw-2*pad,vm=vw-2*pad,en=1.2,hi=1.5,gap=f*.12;
+  const T1=block(ctx,'MATERIAL SAFETY DATA SHEET','700 '+f*1.55+'px '+FEN,f*1.55*en,tw-2*pad);
+  const T2=block(ctx,'पदार्थ सुरक्षा सारणी','700 '+f*1.3+'px '+FHI,f*1.3*hi,tw-2*pad);
+  const title={h:T1.h+T2.h+pad*1.4,blocks:[T1,T2]};
+  const rows=FIELDS.map(fl=>{
+    const L=[block(ctx,fl.en,'700 '+f*1.05+'px '+FEN,f*1.05*en,lm),block(ctx,fl.hi,'700 '+f*1.12+'px '+FHI,f*1.12*hi,lm)];
+    const R=[block(ctx,d[fl.k+'En'],'700 '+f+'px '+FEN,f*en,vm),block(ctx,d[fl.k+'Hi'],'500 '+f*1.1+'px '+FHI,f*1.1*hi,vm)];
+    const sum=b=>b.reduce((a,x)=>a+x.h,0)+(b[0].h&&b[1].h?gap:0);
+    return{L,R,h:Math.max(sum(L),sum(R))+2*pad,w:1};
+  });
+  const SL=[block(ctx,'Stamp & Signature','700 '+f*1.05+'px '+FEN,f*1.05*en,lm),block(ctx,'Chemical Engineer','700 '+f*1.05+'px '+FEN,f*1.05*en,lm)];
+  rows.push({L:SL,R:[],h:Math.max(SL[0].h+SL[1].h+2*pad,f*5),w:2.2,stamp:true});
+  const total=title.h+rows.reduce((a,r)=>a+r.h,0);
+  return{tw,th,lw,pad,gap,title,rows,total};
+}
+function render(canvas,dpi){
+  const c=cfg(),d=getData(),u=dpi/25.4;
+  canvas.width=Math.round(c.W*u);canvas.height=Math.round(c.H*u);
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.textBaseline='middle';ctx.textAlign='left';
+  let lo=1.0,hi=14,L=layout(ctx,u,c,d,lo),fits=L.total<=L.th;
+  if(fits){for(let i=0;i<22;i++){const mid=(lo+hi)/2,t=layout(ctx,u,c,d,mid);if(t.total<=t.th)lo=mid;else hi=mid}L=layout(ctx,u,c,d,lo)}
+  const extra=Math.max(0,L.th-L.total),wsum=L.rows.reduce((a,r)=>a+r.w,0);
+  L.rows.forEach(r=>{r.h+=extra*r.w/wsum});
+  const x0=c.mar*u,y0=c.mar*u,lwid=Math.max(1,.3*u);
+  ctx.strokeStyle='#000';ctx.fillStyle='#000';ctx.lineWidth=lwid;
+  const drawBlocks=(bs,x,y,gap,center,w)=>{let yy=y;bs.forEach((b,i)=>{if(!b.h)return;ctx.font=b.font;b.lines.forEach(ln=>{ctx.textAlign=center?'center':'left';ctx.fillText(ln,center?x+w/2:x,yy+b.lh/2);yy+=b.lh});yy+=gap})};
+  // title
+  let ty=y0+L.pad*.7;drawBlocks(L.title.blocks,x0,ty,0,true,L.tw);
+  let y=y0+L.title.h;
+  ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0+L.tw,y);ctx.stroke();
+  const yTop=y;
+  L.rows.forEach((r,i)=>{
+    drawBlocks(r.L,x0+L.pad,y+L.pad,L.gap,false,0);
+    if(r.R.length)drawBlocks(r.R,x0+L.lw+L.pad,y+L.pad,L.gap,false,0);
+    if(r.stamp&&stampImg){
+      const bw=L.tw-L.lw-L.pad*2,bh=r.h-L.pad*2,s=Math.min(bw/stampImg.width,bh/stampImg.height,1e3);
+      const iw=stampImg.width*s,ih=stampImg.height*s;
+      ctx.drawImage(stampImg,x0+L.lw+L.pad+(bw-iw)/2,y+L.pad+(bh-ih)/2,iw,ih);
+    }
+    y+=r.h;
+    if(i<L.rows.length-1){ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0+L.tw,y);ctx.stroke()}
+  });
+  ctx.beginPath();ctx.moveTo(x0+L.lw,yTop);ctx.lineTo(x0+L.lw,y0+L.th);ctx.stroke();
+  ctx.strokeRect(x0,y0,L.tw,L.th);
+  return{fits,fs:lo};
+}
+let fontsOK=false;
+async function loadFonts(){
+  try{
+    await Promise.all([['700','रसायन सुरक्षा'],['500','रसायन सुरक्षा'],['400','रसायन']].map(([w,t])=>document.fonts.load(w+' 20px "Noto Sans Devanagari"',t)));
+    fontsOK=true;
+  }catch(e){}
+}
+let tmr=0;
+function refresh(){
+  clearTimeout(tmr);
+  dlMsg('');
+  tmr=setTimeout(()=>{
+    const c=cfg(),pv=$('prev');
+    const r=render(pv,Math.min(c.dpi,150));
+    const fs=r.fs;
+    $('fitstat').className='status'+(r.fits?'':' warn');
+    $('fitstat').textContent=r.fits?('Fits '+c.W+' × '+c.H+' mm. Smallest readable text is about '+(fs*2.835).toFixed(1)+' pt.'):'Too much text for this label size. Use a bigger label or shorten the text.';
+    try{
+      const url=pv.toDataURL('image/png'),st=$('stack'),shown=Math.min(c.qty,30);
+      st.textContent='';
+      for(let i=1;i<=shown;i++){
+        const f=document.createElement('figure'),cp=document.createElement('figcaption'),im=document.createElement('img');
+        cp.textContent='Label '+i+' of '+c.qty;im.src=url;im.alt='Label '+i;f.append(cp,im);st.append(f);
+      }
+      if(c.qty>shown){const m=document.createElement('p');m.className='hint';m.textContent='… and '+(c.qty-shown)+' more labels. The PDF has all '+c.qty+'.';st.append(m)}
+    }catch(e){}
+    $('mkpdf').textContent='Download PDF ('+c.qty+' label'+(c.qty>1?'s':'')+')';
+  },90);
+}
+
+/* ---------- PDF writer: one image, shared by every page ---------- */
+//#pdf-start
+function buildPdf(o){
+  const enc=new TextEncoder(),chunks=[],offs=[];let pos=0;
+  const push=x=>{const b=typeof x==='string'?enc.encode(x):x;chunks.push(b);pos+=b.length};
+  const n=o.n,total=4+n;
+  push('%PDF-1.4\n');
+  offs[1]=pos;push('1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n');
+  const kids=[];for(let i=0;i<n;i++)kids.push((5+i)+' 0 R');
+  offs[2]=pos;push('2 0 obj\n<</Type/Pages/Kids['+kids.join(' ')+']/Count '+n+'>>\nendobj\n');
+  offs[3]=pos;push('3 0 obj\n<</Type/XObject/Subtype/Image/Width '+o.w+'/Height '+o.h+'/ColorSpace/'+o.cs+'/BitsPerComponent 8/Filter/'+o.filter+'/Length '+o.data.length+'>>\nstream\n');
+  push(o.data);push('\nendstream\nendobj\n');
+  const content='q '+o.wPt.toFixed(2)+' 0 0 '+o.hPt.toFixed(2)+' 0 0 cm /Im0 Do Q';
+  offs[4]=pos;push('4 0 obj\n<</Length '+content.length+'>>\nstream\n'+content+'\nendstream\nendobj\n');
+  for(let i=0;i<n;i++){
+    offs[5+i]=pos;
+    push((5+i)+' 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+o.wPt.toFixed(2)+' '+o.hPt.toFixed(2)+']/Resources<</XObject<</Im0 3 0 R>>>>/Contents 4 0 R>>\nendobj\n');
+  }
+  const xref=pos;let x='xref\n0 '+(total+1)+'\n0000000000 65535 f \n';
+  for(let i=1;i<=total;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+  push(x+'trailer\n<</Size '+(total+1)+'/Root 1 0 R>>\nstartxref\n'+xref+'\n%%EOF\n');
+  return new Blob(chunks,{type:'application/pdf'});
+}
+//#pdf-end
+async function makeImageData(canvas){
+  const w=canvas.width,h=canvas.height;
+  if(typeof CompressionStream==='function'){
+    const px=canvas.getContext('2d').getImageData(0,0,w,h).data,g=new Uint8Array(w*h);
+    for(let i=0,j=0;j<g.length;i+=4,j++)g[j]=(px[i]+px[i+1]+px[i+2])/3;
+    const ab=await new Response(new Blob([g]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer();
+    return{data:new Uint8Array(ab),cs:'DeviceGray',filter:'FlateDecode',w,h};
+  }
+  const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.95));
+  return{data:new Uint8Array(await blob.arrayBuffer()),cs:'DeviceRGB',filter:'DCTDecode',w,h};
+}
+const safeName=()=>(getData().nameEn||'label').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40)||'label';
+function dlMsg(t,k){const e=$('dlstat');e.textContent=t;e.className='status'+(k?' '+k:'')}
+async function saveFile(filename,data){
+  try{
+    const url=URL.createObjectURL(data),a=document.createElement('a');
+    a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);return true;
+  }catch(e){dlMsg('Could not save the file: '+(e&&e.message||e),'warn');return false}
+}
+$('mkpdf').addEventListener('click',async()=>{
+  const b=$('mkpdf');b.disabled=true;dlMsg('Preparing PDF…');
+  try{
+    await loadFonts();
+    const c=cfg(),cv=document.createElement('canvas'),r=render(cv,c.dpi);
+    if(!r.fits){dlMsg('Text does not fit this label size. Make the label bigger or shorten the text first.','warn');return}
+    const img=await makeImageData(cv);
+    const blob=buildPdf({...img,n:c.qty,wPt:c.W*72/25.4,hPt:c.H*72/25.4});
+    const ok=await saveFile('MSDS_Label_'+safeName()+'_x'+c.qty+'.pdf',blob);
+    if(ok)dlMsg('PDF saved: '+c.qty+' label'+(c.qty>1?'s':'')+', '+c.W+' × '+c.H+' mm.','ok');
+  }catch(e){dlMsg('Could not make the PDF: '+(e&&e.message||e),'warn')}
+  finally{b.disabled=false}
+});
+$('mkpng').addEventListener('click',async()=>{
+  const b=$('mkpng');b.disabled=true;dlMsg('Preparing image…');
+  try{
+    await loadFonts();
+    const c=cfg(),cv=document.createElement('canvas');render(cv,c.dpi);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+    const ok=await saveFile('MSDS_Label_'+safeName()+'.png',blob);
+    if(ok)dlMsg('Image saved.','ok');
+  }catch(e){dlMsg('Could not make the image: '+(e&&e.message||e),'warn')}
+  finally{b.disabled=false}
+});
+
+/* ---------- size controls ---------- */
+function syncPreset(){const w=+$('wmm').value,h=+$('hmm').value;let idx=PRESETS.length-1;PRESETS.forEach((p,i)=>{if(p[1]===w&&p[2]===h)idx=i});$('preset').value=idx}
+$('preset').addEventListener('change',()=>{const p=PRESETS[+$('preset').value];if(p[1]){$('wmm').value=p[1];$('hmm').value=p[2]}refresh()});
+['wmm','hmm'].forEach(i=>$(i).addEventListener('input',()=>{syncPreset();refresh()}));
+$('swap').addEventListener('click',()=>{const w=$('wmm').value;$('wmm').value=$('hmm').value;$('hmm').value=w;syncPreset();refresh()});
+['qty','dpi','mar'].forEach(i=>$(i).addEventListener('input',refresh));
+$('fields').addEventListener('input',refresh);
+
+/* ---------- stamp image ---------- */
+function setStamp(url){
+  if(!url){stampImg=null;stampURL='';$('stampimg').hidden=true;$('stampclr').hidden=true;try{localStorage.removeItem('msdsStamp')}catch(e){}refresh();return}
+  const im=new Image();im.onload=()=>{stampImg=im;stampURL=url;$('stampimg').src=url;$('stampimg').hidden=false;$('stampclr').hidden=false;try{localStorage.setItem('msdsStamp',url)}catch(e){}refresh()};im.src=url;
+}
+$('stampbtn').addEventListener('click',()=>$('stampin').click());
+$('stampclr').addEventListener('click',()=>setStamp(''));
+$('stampin').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>setStamp(r.result);r.readAsDataURL(f);e.target.value=''});
+
+/* ---------- saved products ---------- */
+function libGet(){try{return JSON.parse(localStorage.getItem('msdsProducts')||'{}')}catch(e){return{}}}
+function libSet(o){try{localStorage.setItem('msdsProducts',JSON.stringify(o));return true}catch(e){return false}}
+function libFill(sel){
+  const L=libGet(),s=$('lib');s.innerHTML='';
+  const o0=document.createElement('option');o0.value='';o0.textContent='Saved products ('+Object.keys(L).length+')';s.append(o0);
+  Object.keys(L).sort().forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=k;s.append(o)});
+  if(sel)s.value=sel;
+}
+$('lib').addEventListener('change',()=>{const k=$('lib').value;if(!k)return;const L=libGet();if(L[k]){setData(L[k]);refresh();$('upstat').className='status ok';$('upstat').textContent='Loaded saved product: '+k}});
+$('libsave').addEventListener('click',()=>{
+  const d=getData(),k=d.nameEn;if(!k){$('upstat').className='status warn';$('upstat').textContent='Add a product name first.';return}
+  const L=libGet();L[k]=d;const ok=libSet(L);libFill(k);
+  $('upstat').className='status '+(ok?'ok':'warn');$('upstat').textContent=ok?'Saved on this device: '+k:'Could not save in this browser.';
+});
+$('libdel').addEventListener('click',()=>{const k=$('lib').value;if(!k)return;const L=libGet();delete L[k];libSet(L);libFill();$('upstat').className='status';$('upstat').textContent='Deleted: '+k});
+
+/* ---------- MSDS reading ---------- */
+const HI_WORDS={epoxy:'एपॉक्सी',polyester:'पॉलिएस्टर',polyurethane:'पॉलीयूरेथेन',acrylic:'एक्रिलिक',calcite:'कैल्साइट',additive:'एडिटिव',additives:'एडिटिव',pigment:'पिगमेंट',pigments:'पिगमेंट',black:'काला',white:'सफेद',grey:'स्लेटी',gray:'स्लेटी',red:'लाल',blue:'नीला',green:'हरा',yellow:'पीला',brown:'भूरा',orange:'नारंगी',silver:'सिल्वर',golden:'सुनहरा',gold:'सुनहरा',ivory:'आइवरी',cream:'क्रीम',barium:'बेरियम',sulphate:'सल्फेट',sulfate:'सल्फेट',titanium:'टाइटेनियम',dioxide:'डाइऑक्साइड',talc:'टैल्क',filler:'फिलर',hardener:'हार्डनर',tgic:'टी.जी.आई.सी',silica:'सिलिका',carbon:'कार्बन',mica:'माइका',hybrid:'हाइब्रिड',resin:'रेज़िन',wax:'वैक्स',benzoin:'बेंज़ोइन',flow:'फ्लो',agent:'एजेंट'};
+const HI_NAME={pp:'पीपी',pe:'पीई',ep:'ईपी',pu:'पीयू',black:'ब्लैक',white:'व्हाइट',grey:'ग्रे',gray:'ग्रे',red:'रेड',blue:'ब्लू',green:'ग्रीन',yellow:'येलो',brown:'ब्राउन',orange:'ऑरेंज',silver:'सिल्वर',gold:'गोल्ड',ivory:'आइवरी',cream:'क्रीम',tex:'टेक्स',texture:'टेक्सचर',matt:'मैट',matte:'मैट',gloss:'ग्लॉस',glossy:'ग्लॉसी',smooth:'स्मूद',metallic:'मेटैलिक',epoxy:'एपॉक्सी',polyester:'पॉलिएस्टर',ral:'आर.ए.एल',powder:'पाउडर',coating:'कोटिंग',hybrid:'हाइब्रिड'};
+const COLOURS={black:['Black','काला'],white:['White','सफेद'],grey:['Grey','स्लेटी'],gray:['Grey','स्लेटी'],red:['Red','लाल'],blue:['Blue','नीला'],green:['Green','हरा'],yellow:['Yellow','पीला'],brown:['Brown','भूरा'],orange:['Orange','नारंगी'],silver:['Silver','सिल्वर'],gold:['Gold','सुनहरा'],ivory:['Ivory','आइवरी'],cream:['Cream','क्रीम']};
+function hiPhrase(s,map,unk){return s.replace(/[A-Za-z]+/g,w=>{const h=map[w.toLowerCase()];if(h)return h;if(w.length>1&&unk)unk.n++;return w})}
+function pctFmt(s){const n=parseFloat(s);return isFinite(n)?String(+n.toFixed(2)):s}
+function cap(s){s=s.toLowerCase();return s.charAt(0).toUpperCase()+s.slice(1)}
+function parseMsds(text){
+  const t=text.replace(/\r/g,''),o={},unk={n:0};
+  const idm=t.match(/IDENTITY[^:\n]*:\s*([^\n]+)/i);
+  const ident=idm?idm[1].replace(/\s+/g,' ').trim():'';
+  const powder=/physical\s*state\s*:\s*powder/i.test(t)||/powder/i.test(t);
+  const comps=[];
+  const re=/^\s*\d{1,2}\s+([A-Za-z][A-Za-z0-9 .,&\/()\-]*?)\s+((?:\d{2,7}-\d{2}-\d)|[-–])\s+(\d+(?:\.\d+)?)\s*$/gm;let m;
+  while((m=re.exec(t))){
+    let nm=m[1].trim().replace(/\s+/g,' ');const pm=nm.match(/^pigment\s+(.+)$/i);
+    nm=pm?cap(pm[1])+' pigment':cap(nm);
+    comps.push({name:nm,cas:/\d/.test(m[2])?m[2].replace(/^0+/,''):'',pct:+m[3]});
+  }
+  comps.sort((a,b)=>b.pct-a.pct);
+  if(ident){
+    o.nameEn=ident+(powder?' Powder Coating':'');
+    o.nameHi=hiPhrase(ident,HI_NAME,unk).replace(/([\u0900-\u097F])\.\(/g,'$1 (').replace(/([\u0900-\u097F])\.(?=\s|$)/g,'$1')+(powder?' पाउडर कोटिंग':'');
+    if(powder){o.commonEn='Powder Coating';o.commonHi='पाउडर कोटिंग'}
+  }
+  if(comps.length){
+    o.formulaEn='Mixture: '+comps.map((c,i)=>c.name+' '+pctFmt(c.pct)+'%'+(i===0&&c.cas?' (CAS '+c.cas+')':'')).join(', ');
+    o.formulaHi='मिश्रण: '+comps.map(c=>hiPhrase(c.name,HI_WORDS,unk)+' '+pctFmt(c.pct)+'%').join(', ');
+  }
+  let col=null;
+  const toks=(ident||'').toLowerCase().split(/[^a-z]+/);
+  for(const k of toks){if(COLOURS[k]){col=COLOURS[k];break}}
+  if(!col){const pg=comps.find(c=>/pigment/i.test(c.name));if(pg){for(const k of pg.name.toLowerCase().split(/\s+/)){if(COLOURS[k]){col=COLOURS[k];break}}}}
+  if(col){o.colourEn=col[0];o.colourHi=col[1]}else{o.colourEn='Various colours';o.colourHi='विभिन्न रंग'}
+  return{data:o,unknown:unk.n,found:!!(ident||comps.length)};
+}
+let _ws=null;
+async function workerSrc(){
+  if(_ws)return _ws;
+  const url='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  try{const r=await fetch(url);if(!r.ok)throw 0;_ws=URL.createObjectURL(await r.blob())}catch(e){_ws=url}
+  return _ws;
+}
+async function pdfText(file){
+  if(!window.pdfjsLib)throw new Error('PDF reader did not load');
+  pdfjsLib.GlobalWorkerOptions.workerSrc=await workerSrc();
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  let all='';
+  for(let p=1;p<=pdf.numPages;p++){
+    const tc=await(await pdf.getPage(p)).getTextContent();
+    const items=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({s:i.str,x:i.transform[4],y:i.transform[5]})).sort((a,b)=>b.y-a.y||a.x-b.x);
+    let line=[],ly=null;
+    for(const it of items){
+      if(ly!==null&&Math.abs(it.y-ly)>2.5){all+=line.sort((a,b)=>a.x-b.x).map(z=>z.s).join(' ')+'\n';line=[]}
+      line.push(it);ly=it.y;
+    }
+    if(line.length)all+=line.sort((a,b)=>a.x-b.x).map(z=>z.s).join(' ')+'\n';
+    all+='\n';
+  }
+  return all;
+}
+function upMsg(t,k){const e=$('upstat');e.textContent=t;e.className='status'+(k?' '+k:'')}
+function handleText(text,label){
+  const r=parseMsds(text);
+  if(!r.found){upMsg('Could not find the product name or composition in '+label+'. Fill the fields by hand, or paste the MSDS text below.','warn');return}
+  setData(r.data);refresh();
+  upMsg('Filled name, composition and colour from '+label+'. Other rows use the standard powder coating wording. Read the Hindi'+(r.unknown?' ('+r.unknown+' word'+(r.unknown>1?'s':'')+' left in English)':'')+' and every row once before printing.',r.unknown?'warn':'ok');
+}
+async function handleFile(f){
+  if(!f)return;
+  if(!/pdf$/i.test(f.type)&&!/\.pdf$/i.test(f.name)){upMsg('Please choose a PDF file.','warn');return}
+  upMsg('Reading '+f.name+'…');
+  try{const t=await pdfText(f);handleText(t,'the MSDS')}
+  catch(e){upMsg('Could not read this PDF ('+(e&&e.message||'error')+'). Paste the MSDS text below instead.','warn')}
+}
+const drop=$('drop');
+drop.addEventListener('click',()=>$('pdfin').click());
+$('pdfin').addEventListener('change',e=>{handleFile(e.target.files[0]);e.target.value=''});
+['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>handleFile(e.dataTransfer.files[0]));
+$('pastego').addEventListener('click',()=>{const t=$('pasted').value;if(t.trim())handleText(t,'the pasted text')});
+
+/* ---------- start ---------- */
+libFill();
+try{const s=localStorage.getItem('msdsStamp');if(s)setStamp(s)}catch(e){}
+syncPreset();refresh();
+loadFonts().then(refresh);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(refresh);
+upMsg('Showing the PP BLACK TEX.(H) example. Upload another MSDS to replace it.');
+</script>
+</body>
+</html>
