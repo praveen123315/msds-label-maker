@@ -27,6 +27,8 @@
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--font-body)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.stampbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.stampbox img{max-height:48px;max-width:110px;border:1px solid var(--line);background:#fff}
 </style>
 </head>
 <body>
@@ -121,6 +123,12 @@ details summary{cursor:pointer;font-weight:500}
         <div class="fld"><label for="dpi">Print quality</label>
           <select id="dpi"><option value="203">203 dpi (standard thermal)</option><option value="300" selected>300 dpi</option><option value="400">400 dpi</option></select></div>
         <div class="fld"><label for="mar">Edge margin (mm)</label><input type="number" id="mar" min="0" max="15" step="0.5" value="2"></div>
+      </div>
+      <div class="stampbox" style="margin-top:12px">
+        <button type="button" class="btn small" id="stampbtn">Add stamp or signature image</button>
+        <input type="file" id="stampin" accept="image/png,image/jpeg" hidden>
+        <img id="stampimg" alt="Stamp preview" hidden>
+        <button type="button" class="btn small" id="stampclr" hidden>Remove</button>
       </div>
     </section>
 
@@ -226,12 +234,16 @@ function wrap(ctx,text,maxW){
   return out;
 }
 function block(ctx,text,font,lh,maxW){ctx.font=font;const lines=text?wrap(ctx,text,maxW):[];return{lines,font,lh,h:lines.length*lh}}
-function layout(ctx,u,c,d,fs){
-  const tw=(c.W-2*c.mar)*u,th=(c.H-2*c.mar)*u,f=fs*u,pad=f*.3,lw=tw*.4,vw=tw-lw;
-  const lm=lw-2*pad,vm=vw-2*pad,en=1.2,hi=1.5,gap=f*.12;
+function layout(ctx,u,c,d,fs,lr){
+  const tw=(c.W-2*c.mar)*u,th=(c.H-2*c.mar)*u,f=fs*u,pad=f*.22;
+  let need=0;[['700 '+f*1.05+'px '+FEN,FIELDS.map(x=>x.en).concat(['Stamp & Signature','Chemical Engineer'])],['700 '+f*1.12+'px '+FHI,FIELDS.map(x=>x.hi)]].forEach(([fn,ls])=>{ctx.font=fn;ls.forEach(t=>String(t||'').split(/\s+/).forEach(w=>{need=Math.max(need,ctx.measureText(w).width)}))});
+  const lw=Math.min(tw*.5,Math.max(tw*(lr||.4),need+2.2*pad)),vw=tw-lw;
+  const lm=lw-2*pad,vm=vw-2*pad,en=1.2,hi=1.38,gap=f*.1;
   const T1=block(ctx,'MATERIAL SAFETY DATA SHEET','700 '+f*1.55+'px '+FEN,f*1.55*en,tw-2*pad);
   const T2=block(ctx,'पदार्थ सुरक्षा सारणी','700 '+f*1.3+'px '+FHI,f*1.3*hi,tw-2*pad);
-  const title={h:T1.h+T2.h+pad*1.4,blocks:[T1,T2]};
+  ctx.font=T1.font;const w1=T1.lines.length===1?ctx.measureText(T1.lines[0]).width:1e9;ctx.font=T2.font;const w2=T2.lines.length===1?ctx.measureText(T2.lines[0]).width:1e9;
+  const one=w1+w2+f*4<=tw-2*pad;
+  const title=one?{h:Math.max(T1.h,T2.h)+pad*1.6,blocks:[T1,T2],one:true,w1,w2}:{h:T1.h+T2.h+pad*1.4,blocks:[T1,T2]};
   const rows=FIELDS.map(fl=>{
     const L=[block(ctx,fl.en,'700 '+f*1.05+'px '+FEN,f*1.05*en,lm),block(ctx,fl.hi,'700 '+f*1.12+'px '+FHI,f*1.12*hi,lm)];
     const R=[block(ctx,d[fl.k+'En'],'700 '+f+'px '+FEN,f*en,vm),block(ctx,d[fl.k+'Hi'],'500 '+f*1.1+'px '+FHI,f*1.1*hi,vm)];
@@ -239,31 +251,41 @@ function layout(ctx,u,c,d,fs){
     return{L,R,h:Math.max(sum(L),sum(R))+2*pad,w:1};
   });
   const SL=[block(ctx,'Stamp & Signature','700 '+f*1.05+'px '+FEN,f*1.05*en,lm),block(ctx,'Chemical Engineer','700 '+f*1.05+'px '+FEN,f*1.05*en,lm)];
-  rows.push({L:SL,R:[],h:Math.max(SL[0].h+SL[1].h+2*pad,f*3.6),w:1.6,stamp:true});
+  rows.push({L:SL,R:[],h:Math.max(SL[0].h+SL[1].h+2*pad,stampImg?th*.16:f*3.6),w:1.6,stamp:true});
   const total=title.h+rows.reduce((a,r)=>a+r.h,0);
   return{tw,th,lw,pad,gap,title,rows,total};
 }
+const f0=L=>L.pad/.22;
 function render(canvas,dpi){
   const c=cfg(),d=getData(),u=dpi/25.4;
   canvas.width=Math.round(c.W*u);canvas.height=Math.round(c.H*u);
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.textBaseline='middle';ctx.textAlign='left';
-  let lo=1.0,hi=14,L=layout(ctx,u,c,d,lo),fits=L.total<=L.th;
-  if(fits){for(let i=0;i<22;i++){const mid=(lo+hi)/2,t=layout(ctx,u,c,d,mid);if(t.total<=t.th)lo=mid;else hi=mid}L=layout(ctx,u,c,d,lo)}
+  let lo=1.0,L=layout(ctx,u,c,d,1,.4),fits=L.total<=L.th;
+  if(fits){let bestF=0,bestR=.4;for(const lr of [.2,.26,.32,.38,.44]){let a=1,b=16;if(layout(ctx,u,c,d,a,lr).total>L.th)continue;for(let i=0;i<16;i++){const mid=(a+b)/2,t=layout(ctx,u,c,d,mid,lr);if(t.total<=t.th)a=mid;else b=mid}if(a>bestF+.005){bestF=a;bestR=lr}}lo=bestF;L=layout(ctx,u,c,d,lo,bestR)}
   const extra=Math.max(0,L.th-L.total),wsum=L.rows.reduce((a,r)=>a+r.w,0);
   L.rows.forEach(r=>{r.h+=extra*r.w/wsum});
   const x0=c.mar*u,y0=c.mar*u,lwid=Math.max(1,.3*u);
   ctx.strokeStyle='#000';ctx.fillStyle='#000';ctx.lineWidth=lwid;
   const drawBlocks=(bs,x,y,gap,center,w)=>{let yy=y;bs.forEach((b,i)=>{if(!b.h)return;ctx.font=b.font;b.lines.forEach(ln=>{ctx.textAlign=center?'center':'left';ctx.fillText(ln,center?x+w/2:x,yy+b.lh/2);yy+=b.lh});yy+=gap})};
   // title
-  let ty=y0+L.pad*.7;drawBlocks(L.title.blocks,x0,ty,0,true,L.tw);
+  if(L.title.one){const T=L.title,gp=f0(L)*4,xs=x0+(L.tw-(T.w1+gp+T.w2))/2,cy=y0+T.h/2;ctx.textAlign='left';
+    ctx.font=T.blocks[0].font;ctx.fillText(T.blocks[0].lines[0],xs,cy);
+    ctx.font=T.blocks[1].font;ctx.fillText(T.blocks[1].lines[0],xs+T.w1+gp,cy);
+    ctx.beginPath();ctx.moveTo(xs+T.w1+gp/2,y0+L.pad*.8);ctx.lineTo(xs+T.w1+gp/2,y0+T.h-L.pad*.8);ctx.stroke()}
+  else{let ty=y0+L.pad*.7;drawBlocks(L.title.blocks,x0,ty,0,true,L.tw)}
   let y=y0+L.title.h;
   ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0+L.tw,y);ctx.stroke();
   const yTop=y;
   L.rows.forEach((r,i)=>{
     drawBlocks(r.L,x0+L.pad,y+L.pad,L.gap,false,0);
     if(r.R.length)drawBlocks(r.R,x0+L.lw+L.pad,y+L.pad,L.gap,false,0);
+    if(r.stamp&&stampImg){
+      const bw=L.tw-L.lw-L.pad*2,bh=r.h-L.pad*1.2,s=Math.min(bw/stampImg.width,bh/stampImg.height);
+      const iw=stampImg.width*s,ih=stampImg.height*s;
+      ctx.drawImage(stampImg,x0+L.lw+L.pad+(bw-iw)/2,y+(r.h-ih)/2,iw,ih);
+    }
     y+=r.h;
     if(i<L.rows.length-1){ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0+L.tw,y);ctx.stroke()}
   });
@@ -271,6 +293,7 @@ function render(canvas,dpi){
   ctx.strokeRect(x0,y0,L.tw,L.th);
   return{fits,fs:lo};
 }
+let stampImg=null,stampURL='';
 let fontsOK=false;
 async function loadFonts(){
   try{
@@ -456,6 +479,7 @@ function parseMsds(text){
   const irritant=/skin irritation|eye irritation|allergic skin/i.test(flat);
   const nonhaz=!irritant&&/non[-\s]*hazardous|not classified as dangerous|not being dangerous/i.test(flat);
   let kind='irritant';
+  Object.keys(NONHAZ).forEach(k=>{if(EXAMPLE[k]!=null)o[k]=EXAMPLE[k]});
   if(nonhaz){
     kind='nonhaz';Object.assign(o,NONHAZ);
     const st=flat.match(/Storage\s+At\s+(\d+)\s*to\s*(\d+)\s*[°º]?\s*C/i);
@@ -520,9 +544,19 @@ $('pdfin').addEventListener('change',e=>{handleFile(e.target.files[0]);e.target.
 drop.addEventListener('drop',e=>handleFile(e.dataTransfer.files[0]));
 $('pastego').addEventListener('click',()=>{const t=$('pasted').value;if(t.trim())handleText(t,'the pasted text')});
 
+/* ---------- stamp image ---------- */
+function setStamp(url,fromDefault){
+  if(!url){stampImg=null;stampURL='';$('stampimg').hidden=true;$('stampclr').hidden=true;try{localStorage.removeItem('msdsStamp');localStorage.setItem('msdsStampOff','1')}catch(e){}refresh();return}
+  const im=new Image();im.onload=()=>{stampImg=im;stampURL=url;$('stampimg').src=url;$('stampimg').hidden=false;$('stampclr').hidden=false;if(!fromDefault){try{localStorage.setItem('msdsStamp',url);localStorage.removeItem('msdsStampOff')}catch(e){}}refresh()};im.src=url;
+}
+$('stampbtn').addEventListener('click',()=>$('stampin').click());
+$('stampclr').addEventListener('click',()=>setStamp(''));
+$('stampin').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>setStamp(r.result);r.readAsDataURL(f);e.target.value=''});
+
 /* ---------- start ---------- */
 libFill();
-try{localStorage.removeItem('msdsStamp')}catch(e){}
+(function(){let sv=null,off=false;try{sv=localStorage.getItem('msdsStamp');off=localStorage.getItem('msdsStampOff')==='1'}catch(e){}
+if(sv)setStamp(sv,true);else if(typeof DEFAULT_STAMP==='string'&&!off)setStamp(DEFAULT_STAMP,true)})();
 syncPreset();refresh();
 loadFonts().then(refresh);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(refresh);
