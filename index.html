@@ -78,8 +78,6 @@ button{font:inherit;cursor:pointer}
 details summary{cursor:pointer;font-weight:500}
 .lib{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .lib select{flex:1 1 180px;width:auto}
-.stampbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.stampbox img{max-height:40px;max-width:90px;border:1px solid var(--line);background:#fff}
 </style>
 
 <header>
@@ -114,8 +112,8 @@ details summary{cursor:pointer;font-weight:500}
       <div class="row">
         <div class="fld" style="flex-basis:200px"><label for="preset">Label size</label>
           <select id="preset"></select></div>
-        <div class="fld"><label for="wmm">Width (mm)</label><input type="number" id="wmm" min="30" max="400" step="0.1" value="381"></div>
-        <div class="fld"><label for="hmm">Height (mm)</label><input type="number" id="hmm" min="30" max="500" step="0.1" value="266.7"></div>
+        <div class="fld"><label for="wmm">Width (mm)</label><input type="number" id="wmm" min="30" max="400" step="0.1" value="150"></div>
+        <div class="fld"><label for="hmm">Height (mm)</label><input type="number" id="hmm" min="30" max="500" step="0.1" value="105"></div>
         <div class="fld" style="flex:0 0 auto;justify-content:flex-end"><button type="button" class="btn" id="swap" title="Swap width and height">Rotate</button></div>
       </div>
       <div class="row" style="margin-top:10px">
@@ -123,12 +121,6 @@ details summary{cursor:pointer;font-weight:500}
         <div class="fld"><label for="dpi">Print quality</label>
           <select id="dpi"><option value="203">203 dpi (standard thermal)</option><option value="300" selected>300 dpi</option><option value="400">400 dpi</option></select></div>
         <div class="fld"><label for="mar">Edge margin (mm)</label><input type="number" id="mar" min="0" max="15" step="0.5" value="2"></div>
-      </div>
-      <div class="stampbox" style="margin-top:12px">
-        <button type="button" class="btn small" id="stampbtn">Add stamp or signature image</button>
-        <input type="file" id="stampin" accept="image/png,image/jpeg" hidden>
-        <img id="stampimg" alt="Stamp preview" hidden>
-        <button type="button" class="btn small" id="stampclr" hidden>Remove</button>
       </div>
     </section>
 
@@ -188,7 +180,7 @@ const EXAMPLE={
  instrEn:'DO NOT BREATHE DUST. KEEP AWAY FROM HEAT & FLAME',instrHi:'धूल साँस में न लें। गर्मी व आग से दूर रखें',
  cureEn:'WASH SKIN WITH SOAP & WATER. RINSE EYES 15 MINUTES',cureHi:'त्वचा साबुन-पानी से धोएँ। आँखें 15 मिनट तक धोएँ'
 };
-const PRESETS=[['15 × 10.5 in · 381 × 266.7 mm',381,266.7],['100 × 150 mm (4 × 6 in)',100,150],['100 × 100 mm',100,100],['75 × 100 mm',75,100],['A6 · 105 × 148 mm',105,148],['A5 · 148 × 210 mm',148,210],['A4 · 210 × 297 mm',210,297],['Custom size',0,0]];
+const PRESETS=[['15 × 10.5 cm · 150 × 105 mm',150,105],['100 × 150 mm (4 × 6 in)',100,150],['100 × 100 mm',100,100],['75 × 100 mm',75,100],['A6 · 105 × 148 mm',105,148],['A5 · 148 × 210 mm',148,210],['A4 · 210 × 297 mm',210,297],['Custom size',0,0]];
 
 /* ---------- build form ---------- */
 (function build(){
@@ -215,7 +207,6 @@ setData(EXAMPLE);
 /* ---------- label drawing ---------- */
 const FEN='"Liberation Sans",Arial,Helvetica,sans-serif';
 const FHI='"Noto Sans Devanagari","Nirmala UI","Kohinoor Devanagari","Mangal",sans-serif';
-let stampImg=null,stampURL='';
 function cfg(){
   const num=(id,d,lo,hi)=>{const v=parseFloat($(id).value);return isFinite(v)?Math.min(hi,Math.max(lo,v)):d};
   return{W:num('wmm',100,30,400),H:num('hmm',150,30,500),mar:num('mar',2,0,15),qty:Math.round(num('qty',10,1,5000)),dpi:parseInt($('dpi').value,10)||300};
@@ -236,7 +227,7 @@ function wrap(ctx,text,maxW){
 }
 function block(ctx,text,font,lh,maxW){ctx.font=font;const lines=text?wrap(ctx,text,maxW):[];return{lines,font,lh,h:lines.length*lh}}
 function layout(ctx,u,c,d,fs){
-  const tw=(c.W-2*c.mar)*u,th=(c.H-2*c.mar)*u,f=fs*u,pad=f*.36,lw=tw*.45,vw=tw-lw;
+  const tw=(c.W-2*c.mar)*u,th=(c.H-2*c.mar)*u,f=fs*u,pad=f*.3,lw=tw*.4,vw=tw-lw;
   const lm=lw-2*pad,vm=vw-2*pad,en=1.2,hi=1.5,gap=f*.12;
   const T1=block(ctx,'MATERIAL SAFETY DATA SHEET','700 '+f*1.55+'px '+FEN,f*1.55*en,tw-2*pad);
   const T2=block(ctx,'पदार्थ सुरक्षा सारणी','700 '+f*1.3+'px '+FHI,f*1.3*hi,tw-2*pad);
@@ -248,7 +239,7 @@ function layout(ctx,u,c,d,fs){
     return{L,R,h:Math.max(sum(L),sum(R))+2*pad,w:1};
   });
   const SL=[block(ctx,'Stamp & Signature','700 '+f*1.05+'px '+FEN,f*1.05*en,lm),block(ctx,'Chemical Engineer','700 '+f*1.05+'px '+FEN,f*1.05*en,lm)];
-  rows.push({L:SL,R:[],h:Math.max(SL[0].h+SL[1].h+2*pad,f*5),w:2.2,stamp:true});
+  rows.push({L:SL,R:[],h:Math.max(SL[0].h+SL[1].h+2*pad,f*3.6),w:1.6,stamp:true});
   const total=title.h+rows.reduce((a,r)=>a+r.h,0);
   return{tw,th,lw,pad,gap,title,rows,total};
 }
@@ -273,11 +264,6 @@ function render(canvas,dpi){
   L.rows.forEach((r,i)=>{
     drawBlocks(r.L,x0+L.pad,y+L.pad,L.gap,false,0);
     if(r.R.length)drawBlocks(r.R,x0+L.lw+L.pad,y+L.pad,L.gap,false,0);
-    if(r.stamp&&stampImg){
-      const bw=L.tw-L.lw-L.pad*2,bh=r.h-L.pad*2,s=Math.min(bw/stampImg.width,bh/stampImg.height,1e3);
-      const iw=stampImg.width*s,ih=stampImg.height*s;
-      ctx.drawImage(stampImg,x0+L.lw+L.pad+(bw-iw)/2,y+L.pad+(bh-ih)/2,iw,ih);
-    }
     y+=r.h;
     if(i<L.rows.length-1){ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0+L.tw,y);ctx.stroke()}
   });
@@ -300,8 +286,8 @@ function refresh(){
     const c=cfg(),pv=$('prev');
     const r=render(pv,Math.min(c.dpi,150));
     const fs=r.fs;
-    $('fitstat').className='status'+(r.fits?'':' warn');
-    $('fitstat').textContent=r.fits?('Fits '+c.W+' × '+c.H+' mm. Smallest readable text is about '+(fs*2.835).toFixed(1)+' pt.'):'Too much text for this label size. Use a bigger label or shorten the text.';
+    $('fitstat').className='status'+((r.fits&&fs*2.835>=6)?'':' warn');
+    $('fitstat').textContent=r.fits?('Fits '+c.W+' × '+c.H+' mm. Text size is about '+(fs*2.835).toFixed(1)+' pt.'+(fs*2.835<6?' This is small. A bigger label or shorter text reads better.':'')):'Too much text for this label size. Use a bigger label or shorten the text.';
     try{
       const url=pv.toDataURL('image/png'),st=$('stack'),shown=Math.min(c.qty,30);
       st.textContent='';
@@ -392,14 +378,6 @@ $('swap').addEventListener('click',()=>{const w=$('wmm').value;$('wmm').value=$(
 ['qty','dpi','mar'].forEach(i=>$(i).addEventListener('input',refresh));
 $('fields').addEventListener('input',refresh);
 
-/* ---------- stamp image ---------- */
-function setStamp(url){
-  if(!url){stampImg=null;stampURL='';$('stampimg').hidden=true;$('stampclr').hidden=true;try{localStorage.removeItem('msdsStamp')}catch(e){}refresh();return}
-  const im=new Image();im.onload=()=>{stampImg=im;stampURL=url;$('stampimg').src=url;$('stampimg').hidden=false;$('stampclr').hidden=false;try{localStorage.setItem('msdsStamp',url)}catch(e){}refresh()};im.src=url;
-}
-$('stampbtn').addEventListener('click',()=>$('stampin').click());
-$('stampclr').addEventListener('click',()=>setStamp(''));
-$('stampin').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>setStamp(r.result);r.readAsDataURL(f);e.target.value=''});
 
 /* ---------- saved products ---------- */
 function libGet(){try{return JSON.parse(localStorage.getItem('msdsProducts')||'{}')}catch(e){return{}}}
@@ -425,17 +403,39 @@ const COLOURS={black:['Black','काला'],white:['White','सफेद'],gre
 function hiPhrase(s,map,unk){return s.replace(/[A-Za-z]+/g,w=>{const h=map[w.toLowerCase()];if(h)return h;if(w.length>1&&unk)unk.n++;return w})}
 function pctFmt(s){const n=parseFloat(s);return isFinite(n)?String(+n.toFixed(2)):s}
 function cap(s){s=s.toLowerCase();return s.charAt(0).toUpperCase()+s.slice(1)}
+const HI_INC={oxidizers:'ऑक्सीकारक',oxidisers:'ऑक्सीकारक',oxidizer:'ऑक्सीकारक',oxidiser:'ऑक्सीकारक',acids:'अम्ल',acid:'अम्ल',alkalis:'क्षार',alkali:'क्षार',bases:'क्षार'};
+const NONHAZ={
+ natureEn:'Stable under normal conditions. Keep away from oxidisers & acids',natureHi:'सामान्य स्थिति में स्थिर। ऑक्सीकारक व अम्ल से दूर रखें',
+ chemNatEn:'NON-HAZARDOUS (Not classified as dangerous)',chemNatHi:'अहानिकारक (खतरनाक के रूप में वर्गीकृत नहीं)',
+ effectEn:'Dust may settle in lungs; dust cloud can be flammable or explosive',
+ effectHi:'धूल फेफड़ों में जम सकती है; धूल का बादल ज्वलनशील या विस्फोटक हो सकता है',
+ diseaseEn:'Dust deposits in lungs after prolonged breathing',diseaseHi:'लंबे समय तक साँस लेने पर फेफड़ों में धूल जमना',
+ precEn:'USE DUST-PROOF GOGGLES, GLOVES & PROTECTIVE CLOTHING',precHi:'धूल-रोधी चश्मा, दस्ताने व सुरक्षात्मक कपड़े पहनें',
+ instrEn:'AVOID DUST FORMATION. KEEP AWAY FROM HEAT & IGNITION',instrHi:'धूल न बनने दें। गर्मी व आग से दूर रखें',
+ cureEn:'SKIN & EYES: FLUSH WITH WATER (EYES 15 MINUTES). INHALED: GET FRESH AIR',
+ cureHi:'त्वचा व आँख: पानी से धोएँ (आँख 15 मिनट)। साँस में जाने पर: ताज़ी हवा में जाएँ'
+};
 function parseMsds(text){
-  const t=text.replace(/\r/g,''),o={},unk={n:0};
-  const idm=t.match(/IDENTITY[^:\n]*:\s*([^\n]+)/i);
+  const t=text.replace(/\r/g,''),flat=t.replace(/\s+/g,' '),o={},unk={n:0};
+  let idm=t.match(/IDENTITY[^:\n]*:\s*([^\n]+)/i)||t.match(/Product\s+Name\s*:?\s*([^\n]+)/i);
   const ident=idm?idm[1].replace(/\s+/g,' ').trim():'';
-  const powder=/physical\s*state\s*:\s*powder/i.test(t)||/powder/i.test(t);
+  const powder=/powder/i.test(t);
   const comps=[];
-  const re=/^\s*\d{1,2}\s+([A-Za-z][A-Za-z0-9 .,&\/()\-]*?)\s+((?:\d{2,7}-\d{2}-\d)|[-–])\s+(\d+(?:\.\d+)?)\s*$/gm;let m;
-  while((m=re.exec(t))){
-    let nm=m[1].trim().replace(/\s+/g,' ');const pm=nm.match(/^pigment\s+(.+)$/i);
+  const addComp=(nm,cas,pct)=>{
+    nm=nm.trim().replace(/\s+/g,' ');const pm=nm.match(/^pigment\s+(.+)$/i);
     nm=pm?cap(pm[1])+' pigment':cap(nm);
-    comps.push({name:nm,cas:/\d/.test(m[2])?m[2].replace(/^0+/,''):'',pct:+m[3]});
+    comps.push({name:nm,cas:/\d/.test(cas||'')?cas.replace(/^0+/,''):'',pct:+pct});
+  };
+  const re=/^\s*\d{1,2}\s+([A-Za-z][A-Za-z0-9 .,&\/()\-]*?)\s+((?:\d{2,7}-\d{2}-\d)|[-–])\s+(\d+(?:\.\d+)?)\s*$/gm;let m;
+  while((m=re.exec(t)))addComp(m[1],m[2],m[3]);
+  if(!comps.length){
+    const a=t.search(/\bWEIGHT\b/i),e=t.search(/\n\s*\d+\s+HAZARD(?:OUS)?\s+IDENTIFICATION/i);
+    if(a>=0&&e>a){
+      t.slice(a,e).split('\n').forEach(ln=>{
+        const q=ln.trim().match(/^([A-Za-z][A-Za-z .\/()\-]{2,45}?)\s+(?:(\d{2,7}-\d{2}-\d)\s+)?(\d{1,3}(?:\.\d+)?)$/);
+        if(q&&!/^(hazardous|weight|cas|ingredients)\b/i.test(q[1]))addComp(q[1],q[2]||'',q[3]);
+      });
+    }
   }
   comps.sort((a,b)=>b.pct-a.pct);
   if(ident){
@@ -452,7 +452,26 @@ function parseMsds(text){
   for(const k of toks){if(COLOURS[k]){col=COLOURS[k];break}}
   if(!col){const pg=comps.find(c=>/pigment/i.test(c.name));if(pg){for(const k of pg.name.toLowerCase().split(/\s+/)){if(COLOURS[k]){col=COLOURS[k];break}}}}
   if(col){o.colourEn=col[0];o.colourHi=col[1]}else{o.colourEn='Various colours';o.colourHi='विभिन्न रंग'}
-  return{data:o,unknown:unk.n,found:!!(ident||comps.length)};
+  /* Hazard wording follows what this MSDS says. Irritant wording stays the default (the PP BLACK TEX.(H) format). */
+  const irritant=/skin irritation|eye irritation|allergic skin/i.test(flat);
+  const nonhaz=!irritant&&/non[-\s]*hazardous|not classified as dangerous|not being dangerous/i.test(flat);
+  let kind='irritant';
+  if(nonhaz){
+    kind='nonhaz';Object.assign(o,NONHAZ);
+    const st=flat.match(/Storage\s+At\s+(\d+)\s*to\s*(\d+)\s*[°º]?\s*C/i);
+    if(st){o.instrEn+='. STORE COOL ('+st[1]+' TO '+st[2]+'°C)';o.instrHi+='। ठंडी जगह रखें ('+st[1]+' से '+st[2]+'°C)'}
+    const inc=t.match(/Incompat\w*\s+With\s+Other\s+Materials\s*:\s*([^\n]+)/i);
+    if(inc){
+      const items=inc[1].split(/[.,;&]|\band\b/i).map(s=>s.trim().toLowerCase()).filter(Boolean);
+      if(items.length&&items.every(s=>HI_INC[s])){
+        const en=items.map(s=>s.replace('oxidizer','oxidiser')),hi=items.map(s=>HI_INC[s]);
+        const j=(a,w)=>a.length>1?a.slice(0,-1).join(', ')+' '+w+' '+a[a.length-1]:a[0];
+        o.natureEn='Stable under normal conditions. Keep away from '+j(en,'&');
+        o.natureHi='सामान्य स्थिति में स्थिर। '+j(hi,'व')+' से दूर रखें';
+      }
+    }
+  }
+  return{data:o,unknown:unk.n,found:!!(ident||comps.length),kind};
 }
 let _ws=null;
 async function workerSrc(){
@@ -484,7 +503,7 @@ function handleText(text,label){
   const r=parseMsds(text);
   if(!r.found){upMsg('Could not find the product name or composition in '+label+'. Fill the fields by hand, or paste the MSDS text below.','warn');return}
   setData(r.data);refresh();
-  upMsg('Filled name, composition and colour from '+label+'. Other rows use the standard powder coating wording. Read the Hindi'+(r.unknown?' ('+r.unknown+' word'+(r.unknown>1?'s':'')+' left in English)':'')+' and every row once before printing.',r.unknown?'warn':'ok');
+  upMsg('Filled name, composition and colour from '+label+'. '+(r.kind==='nonhaz'?'This MSDS says non-hazardous, so the hazard rows say non-hazardous. ':'Other rows use the standard powder coating wording. ')+'Read the Hindi'+(r.unknown?' ('+r.unknown+' word'+(r.unknown>1?'s':'')+' left in English)':'')+' and every row once before printing.',r.unknown?'warn':'ok');
 }
 async function handleFile(f){
   if(!f)return;
@@ -503,7 +522,7 @@ $('pastego').addEventListener('click',()=>{const t=$('pasted').value;if(t.trim()
 
 /* ---------- start ---------- */
 libFill();
-try{const s=localStorage.getItem('msdsStamp');if(s)setStamp(s)}catch(e){}
+try{localStorage.removeItem('msdsStamp')}catch(e){}
 syncPreset();refresh();
 loadFonts().then(refresh);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(refresh);
